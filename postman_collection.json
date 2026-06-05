@@ -1,0 +1,227 @@
+{
+  "info": {
+    "name": "HRMS Attendance & Overtime API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8080" }
+  ],
+  "item": [
+    {
+      "name": "Workers",
+      "item": [
+        {
+          "name": "Create Worker",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/workers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ravi Kumar\",\n  \"phone\": \"9876543210\",\n  \"designation\": \"MASON\",\n  \"dailyWageRate\": 800\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Worker",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/workers/1"
+          }
+        },
+        {
+          "name": "Get All Workers",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/workers"
+          }
+        },
+        {
+          "name": "Update Worker (invalidates cache)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/workers/1",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ravi Kumar\",\n  \"phone\": \"9876543210\",\n  \"designation\": \"SUPERVISOR\",\n  \"dailyWageRate\": 1200\n}"
+            }
+          }
+        },
+        {
+          "name": "Deactivate Worker",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/workers/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sites",
+      "item": [
+        {
+          "name": "Create Site",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/sites",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Greenfield Phase 2\",\n  \"location\": \"Hyderabad\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get All Sites",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/sites"
+          }
+        },
+        {
+          "name": "Deactivate Site",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/sites/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Attendance",
+      "item": [
+        {
+          "name": "Clock In",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/attendance/clock-in",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workerId\": 1,\n  \"siteId\": 1\n}"
+            }
+          }
+        },
+        {
+          "name": "Clock Out",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/attendance/clock-out",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workerId\": 1\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Active Workers (from Redis)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/attendance/active"
+          }
+        },
+        {
+          "name": "Get Attendance Log (paginated)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/attendance/log?workerId=1&from=2026-06-01&to=2026-06-30&page=0&size=20",
+              "query": [
+                { "key": "workerId", "value": "1" },
+                { "key": "from", "value": "2026-06-01" },
+                { "key": "to", "value": "2026-06-30" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Overtime",
+      "item": [
+        {
+          "name": "Get Overtime Summary",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/api/overtime/summary/1?month=2026-05",
+              "query": [{ "key": "month", "value": "2026-05" }]
+            }
+          }
+        },
+        {
+          "name": "Settle Overtime (past month only)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/overtime/settle/1?month=2026-05",
+              "query": [{ "key": "month", "value": "2026-05" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Edge Cases",
+      "item": [
+        {
+          "name": "Clock In - Duplicate (expect 409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/attendance/clock-in",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workerId\": 1,\n  \"siteId\": 1\n}"
+            }
+          }
+        },
+        {
+          "name": "Clock Out - Not Clocked In (expect 400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/attendance/clock-out",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workerId\": 99\n}"
+            }
+          }
+        },
+        {
+          "name": "Settle Current Month (expect 400)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/api/overtime/settle/1?month=2026-06",
+              "query": [{ "key": "month", "value": "2026-06" }]
+            }
+          }
+        },
+        {
+          "name": "Worker Not Found (expect 404)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/workers/9999"
+          }
+        },
+        {
+          "name": "Missing Required Field (expect 400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/api/attendance/clock-in",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workerId\": 1\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
