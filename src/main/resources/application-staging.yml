@@ -1,0 +1,35 @@
+# Staging profile — connects to Supabase (PgBouncer pooler) and cloud Redis
+# LF-205: All connection pool values tuned for Supabase's idle timeout behaviour
+spring:
+  datasource:
+    # IMPORTANT: Use the Supabase POOLER URL (port 6543, PgBouncer) not the direct URL (port 5432).
+    # Direct connections exhaust Supabase's connection limit under load.
+    # Example: jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?user=postgres.xxxxx&password=...
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      # LF-205: Supabase kills idle connections after ~300s.
+      # max-lifetime < 300s ensures HikariCP retires connections before the server silently drops them.
+      max-lifetime: 290000
+      # keepalive-time sends a test query periodically to keep connections warm
+      keepalive-time: 60000
+      idle-timeout: 180000
+      connection-timeout: 30000
+      connection-test-query: SELECT 1
+
+  jpa:
+    show-sql: false
+    hibernate:
+      ddl-auto: validate
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD}
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS}
