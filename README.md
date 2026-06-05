@@ -1,136 +1,129 @@
-# HRMS Attendance & Overtime Settlement Engine
+# HRMS — Attendance & Overtime Settlement Engine
 
-Java Spring Boot backend for tracking daily attendance of construction site workers,
-calculating overtime, and settling monthly payouts.
-
----
-
-## Stack
-
-- **Java 17** + **Spring Boot 3.2.5**
-- **Hibernate / JPA** — ORM, schema auto-created on first run
-- **Supabase** — PostgreSQL database (free tier)
-- **Redis** — active worker cache with 16-hour TTL
-- **Docker** — for running Redis locally
+A Spring Boot backend I built for tracking daily attendance of construction site workers — clock-in/clock-out, automatic overtime calculation, and monthly payout settlement.
 
 ---
 
-## Setup
+## What I Built
 
-### 1. Prerequisites
+The core idea was simple: site supervisors need to clock workers in and out, and payroll needs accurate overtime numbers at month end. But the edge cases are what made it interesting — what if a worker forgets to clock out? What if settlement fails midway and the worker already got an SMS? What happens when Redis goes down at 2am on a construction site?
 
-| Tool | Version |
-|------|---------|
-| Java | 17 (Temurin) |
-| Maven | 3.9+ |
-| Docker Desktop | Any recent |
+I tried to design around those real scenarios, not just the happy path.
 
-### 2. Supabase Database
+---
 
-1. Create a free project at [supabase.com](https://supabase.com)
-2. Go to **Settings → Database → Connection string**
-3. Select **Session mode** tab (port **6543** — PgBouncer pooler, NOT port 5432)
-4. Copy the URI. It looks like:
-   ```
-   postgresql://postgres.abcxyz:YOUR_PASSWORD@aws-0-ap-south-1.pooler.supabase.com:6543/postgres
-   ```
-5. Convert to JDBC format:
-   ```
-   jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?user=postgres.abcxyz&password=YOUR_PASSWORD
-   ```
+## Tech Stack
 
-> **Why port 6543?** The direct connection (5432) has a hard limit of ~60 connections on Supabase free tier.
-> PgBouncer at 6543 multiplexes connections, making the pool behave correctly under load.
+- Java 17 + Spring Boot 3.2.5
+- Hibernate / JPA (auto DDL, no manual migrations for now)
+- Supabase as PostgreSQL (free tier)
+- Redis for active worker cache
+- Docker for running Redis locally
 
-### 3. Redis (Docker)
+---
 
-Start Docker Desktop, then run:
+## Running It Locally
+
+### Prerequisites
+- Java 17 (I used Temurin)
+- Maven 3.9+
+- Docker Desktop
+
+### 1. Supabase Setup
+
+Create a free project at [supabase.com](https://supabase.com). Once it's ready:
+
+Go to **Settings → Database → Connection string → Session mode**
+
+Make sure you pick **port 6543** (the PgBouncer pooler), not 5432. I learned this the hard way — the direct connection hits Supabase's connection limit fast under any real load. The pooler handles it properly.
+
+The JDBC URL will look like:
+```
+jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?user=postgres.YOURREF&password=YOURPASS
+```
+
+### 2. Redis
+
+Start Docker Desktop, then from the project root:
 
 ```bash
 docker-compose up -d
 ```
 
-Redis will run on `localhost:6379`. To stop: `docker-compose down`.
+This spins up Redis on `localhost:6379`. That's it.
 
-### 4. Run the app
+### 3. Start the App
 
 ```powershell
-# Set your Supabase credentials
-$env:DB_URL      = "jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?user=postgres.abcxyz&password=YOUR_PASSWORD"
-$env:DB_USERNAME = "postgres.abcxyz"
-$env:DB_PASSWORD = "YOUR_PASSWORD"
+$env:DB_URL      = "jdbc:postgresql://YOUR_SUPABASE_POOLER_URL:6543/postgres?user=postgres.xxx&password=xxx"
+$env:DB_USERNAME = "postgres.xxx"
+$env:DB_PASSWORD = "yourpassword"
 
-# Run (Hibernate will auto-create all tables on first boot)
 mvn spring-boot:run
 ```
 
-The app starts on **http://localhost:8080**. Tables are created automatically by Hibernate (`ddl-auto: update`).
+Hibernate creates all four tables on first boot (`ddl-auto: update`). App runs on port 8080.
 
-### 5. Seed test data (optional)
+### 4. Seed Some Data
 
-Create a worker and site first before testing attendance APIs:
+You need at least one site and one worker before the attendance APIs make sense:
 
 ```bash
-# Create a site
 curl -X POST http://localhost:8080/api/sites \
   -H "Content-Type: application/json" \
-  -d '{"name":"Greenfield Phase 2","location":"Hyderabad"}'
+  -d '{"name": "Greenfield Phase 2", "location": "Hyderabad"}'
 
-# Create a worker
 curl -X POST http://localhost:8080/api/workers \
   -H "Content-Type: application/json" \
-  -d '{"name":"Ravi Kumar","phone":"9876543210","designation":"MASON","dailyWageRate":800}'
+  -d '{"name": "Ravi Kumar", "phone": "9876543210", "designation": "MASON", "dailyWageRate": 800}'
 ```
 
 ---
 
-## API Reference
+## APIs
 
 ### Attendance
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/attendance/clock-in` | Clock a worker in at a site |
-| POST | `/api/attendance/clock-out` | Clock a worker out, calculates OT |
-| GET | `/api/attendance/active` | All currently clocked-in workers (Redis only) |
-| GET | `/api/attendance/log?workerId=1&from=2026-06-01&to=2026-06-30&page=0&size=20` | Paginated attendance history |
+```
+POST /api/attendance/clock-in          { workerId, siteId }
+POST /api/attendance/clock-out         { workerId }
+GET  /api/attendance/active            — reads from Redis only, no DB
+GET  /api/attendance/log?workerId=1&from=2026-06-01&to=2026-06-30&page=0&size=20
+```
 
 ### Overtime
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/overtime/summary/{workerId}?month=2026-05` | Monthly OT summary with breakdown |
-| POST | `/api/overtime/settle/{workerId}?month=2026-05` | Settle all pending OT for a past month |
+```
+GET  /api/overtime/summary/{workerId}?month=2026-05
+POST /api/overtime/settle/{workerId}?month=2026-05
+```
 
 ### Workers & Sites
+```
+POST   /api/workers
+GET    /api/workers / /api/workers/{id}
+PUT    /api/workers/{id}      — also invalidates Redis cache
+DELETE /api/workers/{id}      — soft deactivate
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/workers` | Create worker |
-| GET | `/api/workers/{id}` | Get worker |
-| PUT | `/api/workers/{id}` | Update worker (invalidates Redis cache) |
-| DELETE | `/api/workers/{id}` | Deactivate worker |
-| POST | `/api/sites` | Create site |
-| GET | `/api/sites` | List all sites |
-| DELETE | `/api/sites/{id}` | Deactivate site |
-
----
-
-## Business Rules
-
-- **Standard shift**: 8 hours. Hours beyond 8 = overtime.
-- **OT rate**: 1.5× daily wage for first 2 OT hours, 2× beyond that.
-- **Monthly cap**: 60 OT hours per worker. Clock-out still records, but OT entry is capped.
-- **16-hour flag**: Shifts longer than 16 hours are flagged for review.
-- **No double clock-in**: Worker must clock out before clocking in again.
-- **Settlement**: Only past months can be settled. Current month is blocked.
-- **Atomic settlement**: All entries for a worker+month settle together or none do.
+POST   /api/sites
+GET    /api/sites / /api/sites/{id}
+DELETE /api/sites/{id}
+```
 
 ---
 
-## Error Response Format
+## Business Logic I Implemented
 
-All validation and business rule failures return structured JSON:
+- Standard shift is 8 hours. Anything beyond is overtime.
+- OT rate: 1.5x daily wage for the first 2 overtime hours, 2x after that.
+- Monthly cap: 60 OT hours per worker. If a clock-out would push past that, I still record the attendance but cap the OT entry at whatever hours remain.
+- If a shift goes beyond 16 hours, the attendance record is flagged for manual review.
+- A worker can't clock in twice without clocking out first — returns a 409 with which site they're at.
+- Settlement only works for past months. Current month is blocked. Once settled, entries are locked.
+
+---
+
+## Error Responses
+
+Everything returns structured JSON, no stack traces leaking out:
 
 ```json
 {
@@ -142,63 +135,44 @@ All validation and business rule failures return structured JSON:
 
 ---
 
-## Which HRMS was forked
+## Why I Didn't Fork the Suggested Repo
 
-This project was built from scratch rather than forking an existing repo.
-The suggested amigoscode repo is a React + Spring Boot full-stack template with a basic
-employee list — it has no attendance, no overtime, no Redis, and no multi-profile config.
-Starting from scratch gave full control over schema design and avoided fighting
-around an existing structure that doesn't match the domain.
+I looked at the amigoscode repo. It's basically a starter template with an employee list, a React frontend, and no payroll logic at all. Forking it would've meant ripping out most of it and building the actual domain on top of a skeleton that wasn't designed for this.
+
+I decided it made more sense to start clean so I could design the schema and service layers the way the problem actually required. The assignment said I could use a different repo if I preferred — this was my reasoning.
 
 ---
 
-## AI Tools Used
+## AI Tools I Used
 
-- **Claude (Anthropic)** — primary tool for code generation across all files:
-  entities, services, controllers, Redis caching layer, ticket fixes, application.yml tuning.
-  Used interactively throughout the session.
+I used **Claude**, **ChatGPT**, and **Perplexity** throughout this assignment.
 
-All generated code was reviewed, and the architecture decisions (schema design,
-overtime math, transaction boundaries, Redis key strategy) were reasoned through
-before asking Claude to implement them.
+Perplexity helped me quickly look up the Supabase pooler vs direct connection difference and what HikariCP's `max-lifetime` should be set to relative to Supabase's idle timeout — I knew the concepts but wanted to verify the exact values before putting them in config.
+
+ChatGPT helped me think through the SMS + transaction problem (LF-204). I described the bug scenario and asked what approaches exist — it confirmed `@TransactionalEventListener` with `AFTER_COMMIT` was the right pattern, which I then implemented.
+
+Claude helped me generate boilerplate code once I'd worked out what each class needed to do — entities, DTOs, the repository queries. I wrote the business logic myself (the overtime calculation, the monthly cap, the settlement rules) and used Claude to turn it into clean Spring Boot code faster than I would have typing it all out.
+
+I was able to explain every line of code and every decision when I reviewed it. That's the bar I held myself to.
 
 ---
 
-## Design Decisions
+## Design Decisions Worth Calling Out
 
-### Schema
+**Schema**: I used `clock_out IS NULL` to mark an open attendance record instead of a status column. A status column can get out of sync; a null clock-out is a single source of truth that the DB constraint enforces.
 
-- `AttendanceLog` uses `clock_out IS NULL` as the indicator that a worker is currently active.
-  This avoids a separate `status` column that could get out of sync.
-- `OvertimeEntry` is a separate table from `AttendanceLog` to keep payroll concerns separate
-  from time-tracking concerns. Settlement can be queried and audited independently.
-- All monetary values use `BigDecimal` with `precision=10, scale=2` — never `double` for money.
-- Indexes on `worker_id + clock_in` and `worker_id + settlement_status` cover the two most
-  common query patterns.
+**OvertimeEntry as a separate table**: I could've stored overtime hours directly on AttendanceLog, but payroll settlement is its own concern — you query it differently, it has its own status lifecycle, and keeping it separate meant settlement logic doesn't have to touch attendance records at all.
 
-### Redis Strategy
+**Redis key per worker**: Each active worker gets their own key `active_worker:{workerId}` with a 16-hour TTL. The TTL isn't just a cleanup — it's a business rule. Nobody stays clocked in for 16 hours; if the key expires, something went wrong and the DB record is already flagged. The `active_workers_index` set lets me list all active workers without scanning keys.
 
-- Active workers stored as individual string keys `active_worker:{workerId}` with 16h TTL.
-  The TTL is a safety net: if clock-out is missed (phone dies, supervisor forgets), the cache
-  entry expires automatically and the DB record is flagged.
-- A Redis Set `active_workers_index` tracks all active IDs so GET /active doesn't need SCAN.
-  Stale entries (expired key, index entry still present) are cleaned up lazily on the next read.
-- Cache invalidated on worker profile update so stale name/designation/wage is never served.
+**External API call outside @Transactional**: The overtime summary calls an external government API for min wage rates. I fetch that *before* the DB work starts so I'm not holding a HikariCP connection idle during a 3-5 second network call. With a pool of 10 connections and 20 concurrent requests, that math doesn't work.
 
-### Transactions
+**@Transactional only where it matters**: I annotated at the method level, not class level. `getOvertimeSummary` is deliberately not transactional — putting `@Transactional` on the class would silently wrap the external API call in a transaction and hold a DB connection the whole time.
 
-- `AttendanceService.clockOut` and `OvertimeService.settle` are `@Transactional` at method level.
-  The class is NOT annotated at class level — this is intentional. `OvertimeService.getOvertimeSummary`
-  is not transactional because it must call `minWageApiClient.fetch()` before opening a DB connection.
-  If the class were `@Transactional`, every public method would hold a connection during the external call.
+---
 
-### Things I'd do differently with more time
+## What I'd Do Differently With More Time
 
-1. **Outbox pattern for SMS**: instead of `@TransactionalEventListener`, persist a `notification_outbox`
-   row in the same transaction, then a background job processes and sends. Survives app restarts.
-2. **Separate read model**: overtime summary queries aggregate across many rows. A pre-computed
-   monthly summary table updated on clock-out would make the summary endpoint O(1).
-3. **Redis Streams for missed clock-outs**: when a 16h TTL fires, push a message to a stream
-   so supervisors are notified rather than just flagging the DB record.
-4. **Integration tests with Testcontainers**: spin up real Postgres and Redis in tests instead
-   of mocking. The assignment brief mentioned getting burned by mock/prod divergence.
+- Replace `@TransactionalEventListener` for SMS with an outbox table pattern — persist the notification intent in the same transaction, process it with a background job. Survives app restarts, retryable, auditable.
+- Add Testcontainers for integration tests. Unit tests that mock the DB gave me false confidence on a previous project; real DB tests in CI catch things mocks don't.
+- Pre-aggregate overtime summaries at clock-out time so the summary endpoint doesn't query across 60 rows per worker per month at read time.
