@@ -1,6 +1,7 @@
 package com.hrms.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.hrms.enums.Designation;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -25,6 +26,7 @@ public class ActiveWorkerDto implements Serializable {
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime clockInTime;
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public double getHoursOnSite() {
         if (clockInTime == null) return 0;
         return ChronoUnit.MINUTES.between(clockInTime, LocalDateTime.now()) / 60.0;
