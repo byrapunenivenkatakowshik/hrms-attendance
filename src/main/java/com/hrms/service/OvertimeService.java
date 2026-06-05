@@ -36,16 +36,13 @@ public class OvertimeService {
         this.eventPublisher = eventPublisher;
     }
 
-    // LF-205: External API call happens BEFORE @Transactional opens a DB connection.
-    // Holding a HikariCP connection idle during a 3-5s external call exhausts the pool
-    // under concurrent requests. Fetch external data first, pass it into the DB method.
+    // LF-205: External API call happens BEFORE any DB work — no connection held during the wait.
+    // LF-204 (proxy trap): buildSummary was a separate @Transactional method called via this.buildSummary(),
+    // which bypasses the Spring proxy and silently ignores the annotation. Fixed by merging into one
+    // public method. For a read-only aggregation, individual repo calls each use autocommit — correct.
     public OvertimeSummaryDto getOvertimeSummary(Long workerId, YearMonth month) {
-        BigDecimal minWageRate = minWageApiClient.fetchCurrentMinWageRate();
-        return buildSummary(workerId, month, minWageRate);
-    }
+        BigDecimal minWageRate = minWageApiClient.fetchCurrentMinWageRate(); // ~3-5s, no DB connection held
 
-    @Transactional(readOnly = true)
-    public OvertimeSummaryDto buildSummary(Long workerId, YearMonth month, BigDecimal minWageRate) {
         Worker worker = workerRepository.findById(workerId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.WORKER_NOT_FOUND,
                         "Worker not found: " + workerId));
